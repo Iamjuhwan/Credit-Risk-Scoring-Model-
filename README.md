@@ -128,24 +128,6 @@ credit-risk-scoring/
 │   └── eda_overview.png             # Class distribution & missing values
 ```
 
----
-
-## How to Run
-
-### On Kaggle (recommended — data pre-mounted)
-1. Go to the [competition page](https://www.kaggle.com/competitions/home-credit-default-risk)
-2. Click **New Notebook** — data is automatically available
-3. Upload `credit_risk_scoring.ipynb` and run all cells
-
-### On Google Colab
-1. Get your Kaggle API token from [kaggle.com/settings](https://www.kaggle.com/settings) → API → Create New Token
-2. In Colab, click the 🔑 **Secrets** icon (left sidebar) → Add new secret:
-   - Name: `KAGGLE_TOKEN`
-   - Value: your token
-   - Toggle Notebook access: ON
-3. Accept competition rules at [this link](https://www.kaggle.com/competitions/home-credit-default-risk/rules)
-4. Run **Cell 0** — it downloads and unzips the data automatically
-5. Run all remaining cells
 
 ### Dependencies
 ```bash
@@ -191,12 +173,6 @@ This project is designed with Nigerian banking regulation in mind:
 - **Basel III** — model documentation, performance benchmarking, and validation set evaluation follow risk model governance principles
 - **Fairness** — `class_weight='balanced'` and `scale_pos_weight` ensure the model does not systematically ignore minority-class (default) applicants due to class imbalance
 
----
 
-## Author
 
-**Jesujuwon Egbewale**  
-Data Scientist | Applied ML Researcher  
-[LinkedIn](#) • [GitHub](#) • [HuggingFace](#)
 
-*Student Researcher at ParazimAI | ML Collective Research Member | AfricaNLP 2026*
