@@ -51,6 +51,7 @@ class ModelRegistry:
         metrics: dict[str, float],
         feature_names: list[str],
         shap_baseline: dict[str, float],
+        score_percentiles: dict[str, float],
         params: dict[str, Any] | None = None,
         role: str = "challenger",
     ) -> str:
@@ -78,6 +79,7 @@ class ModelRegistry:
                 "metrics": metrics,
                 "feature_names": feature_names,
                 "shap_baseline": shap_baseline,
+                "score_percentiles": score_percentiles,
             }
 
             metadata_path = REGISTRY_DIR / f"{model_name}_{run_id[:8]}.json"
@@ -134,3 +136,28 @@ class ModelRegistry:
         shap_values = explainer.shap_values(sample)
         mean_abs_shap = np.abs(shap_values).mean(axis=0)
         return dict(zip(X.columns.tolist(), mean_abs_shap.tolist()))
+
+    def compute_score_percentiles(self, model, X: pd.DataFrame) -> dict[str, float]:
+        """
+        Compute the predicted-probability distribution on training data.
+
+        Why this matters: XGBoost trained with `scale_pos_weight` to handle
+        class imbalance no longer outputs well-calibrated probabilities —
+        the *ranking* is still valid (hence ROC-AUC is a fair metric), but
+        a raw score of e.g. 0.33 does NOT mean "33% true default chance."
+        On this dataset the true default rate is ~6.7%, but the model's
+        median predicted score is ~0.21.
+
+        Fixed thresholds like "low < 0.05, high > 0.20" are therefore
+        meaningless. Instead, risk bands should be defined relative to the
+        model's own score distribution on training data (e.g. "high" =
+        top 10% of scores this model produces). These percentiles are
+        stored in the registry and read by the scoring API at runtime.
+        """
+        probs = model.predict_proba(X)[:, 1]
+        return {
+            "p50": float(np.quantile(probs, 0.50)),
+            "p70": float(np.quantile(probs, 0.70)),
+            "p90": float(np.quantile(probs, 0.90)),
+            "p95": float(np.quantile(probs, 0.95)),
+        }

@@ -176,3 +176,102 @@ This project is designed with Nigerian banking regulation in mind:
 
 
 
+# Phase 2: Real-Time Scoring API ✅
+
+## What's in Phase 2
+
+- `src/serve.py` — FastAPI service with `/score` and `/health` endpoints.
+  Loads the champion model once at startup, attaches a SHAP explanation
+  (top 5 contributing features) to every prediction, and logs every
+  request to `logs/scoring_log.jsonl` — this log becomes Phase 3's drift
+  monitoring data source.
+- `tests/load_test.py` — Locust load test script.
+- `Dockerfile` — containerizes the service for deployment.
+
+## A calibration bug worth knowing about (and worth mentioning in interviews)
+
+The champion model is trained with `scale_pos_weight` to handle class
+imbalance (~6.7% positive rate). This preserves ranking quality (ROC-AUC
+stays valid) but **badly distorts the raw predicted probabilities** — the
+model's median score is ~0.21 even though the true default rate is
+~6.7%. A naive fixed threshold like "high risk if score > 0.20" would
+misclassify roughly half of all applicants as high risk.
+
+Fix: `ModelRegistry.compute_score_percentiles()` computes the model's own
+score distribution on training data (p50/p70/p90/p95) at training time
+and stores it in the registry metadata. `serve.py`'s `_risk_band()`
+function uses these percentiles instead of fixed cutoffs — "high risk"
+means top 10% of scores _this model_ produces, not an absolute
+probability. Verified against two test applicants: a clean profile
+(no late payments) now correctly scores "low," and a genuinely risky
+profile (multiple delinquencies, high utilization) correctly scores
+"high."
+
+## Quickstart
+
+```bash
+uvicorn src.serve:app --reload --port 8000
+```
+
+Visit `http://localhost:8000/docs` for interactive Swagger docs.
+
+Test it:
+
+```bash
+curl -X POST http://localhost:8000/score \
+  -H "Content-Type: application/json" \
+  -d '{
+    "RevolvingUtilizationOfUnsecuredLines": 0.45,
+    "age": 38,
+    "NumberOfTime30-59DaysPastDueNotWorse": 0,
+    "DebtRatio": 0.32,
+    "MonthlyIncome": 4500,
+    "NumberOfOpenCreditLinesAndLoans": 6,
+    "NumberOfTimes90DaysLate": 0,
+    "NumberRealEstateLoansOrLines": 1,
+    "NumberOfTime60-89DaysPastDueNotWorse": 0,
+    "NumberOfDependents": 2
+  }'
+```
+
+## Load test results
+
+50 concurrent users, 20 seconds, 1392 `/score` requests, **0 failures**:
+
+| Percentile | Latency |
+| ---------- | ------- |
+| p50        | 23ms    |
+| p95        | 78ms    |
+| p99        | 100ms   |
+| max        | 130ms   |
+
+Comfortably under the 200ms target even at the tail. Reproduce with:
+
+```bash
+locust -f tests/load_test.py --host http://localhost:8000 \
+  --headless -u 50 -r 10 -t 20s --csv=tests/load_results
+```
+
+## Docker
+
+```bash
+docker build -t credit-risk-api .
+docker run -p 8000:8000 credit-risk-api
+```
+
+## Deploying (Render / Fly.io free tier)
+
+1. Push this repo to GitHub (already done if you're reading this from there)
+2. On [Render](https://render.com): New → Web Service → connect repo →
+   choose "Docker" as the environment → deploy. Render auto-detects the
+   `Dockerfile`.
+3. On [Fly.io](https://fly.io): `fly launch` from inside the project
+   directory, it'll detect the Dockerfile and prompt you through the rest.
+4. Either way, you'll get a public URL — put it in your case study and
+   your CV.
+
+## Next: Phase 3
+
+Build the drift monitor using `evidently`, comparing live scoring data
+(logged in `logs/scoring_log.jsonl`) against the training-time SHAP
+baseline and feature distributions stored in the registry.

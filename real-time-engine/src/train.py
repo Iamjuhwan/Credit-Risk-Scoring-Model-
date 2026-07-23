@@ -73,6 +73,7 @@ def main():
     print(f"  Champion ROC-AUC: {champion_metrics['roc_auc']:.4f}")
 
     shap_baseline = registry.compute_shap_baseline(champion_model, X_train)
+    score_percentiles = registry.compute_score_percentiles(champion_model, X_train)
 
     champion_run_id = registry.register_model(
         model=champion_model,
@@ -80,6 +81,7 @@ def main():
         metrics=champion_metrics,
         feature_names=ALL_FEATURES,
         shap_baseline=shap_baseline,
+        score_percentiles=score_percentiles,
         params=champion_params,
         role="champion",
     )
@@ -99,6 +101,7 @@ def main():
     print(f"  Challenger ROC-AUC: {challenger_metrics['roc_auc']:.4f}")
 
     challenger_shap = registry.compute_shap_baseline(challenger_model, X_train)
+    challenger_percentiles = registry.compute_score_percentiles(challenger_model, X_train)
 
     challenger_run_id = registry.register_model(
         model=challenger_model,
@@ -106,6 +109,7 @@ def main():
         metrics=challenger_metrics,
         feature_names=ALL_FEATURES,
         shap_baseline=challenger_shap,
+        score_percentiles=challenger_percentiles,
         params=challenger_params,
         role="challenger",
     )
